@@ -1,0 +1,138 @@
+import React, { useState } from "react";
+import CaptureFlow from "./CaptureFlow";
+
+/**
+ * Start page - simple flow:
+ * 1) Landing banner (uses uploaded screenshot path as demo image)
+ * 2) Quick options (numPhotos, countdown)
+ * 3) Proceed -> renders CaptureFlow with chosen options
+ *
+ * Note: the uploaded image path used here (local file) is:
+ * /mnt/data/Screenshot 2025-11-22 at 3.38.56 PM.png
+ */
+export default function Start() {
+  const [step, setStep] = useState("landing"); // landing | options | capture
+  const [numPhotos, setNumPhotos] = useState(3);
+  const [timerSeconds, setTimerSeconds] = useState(3);
+
+  return (
+    <div style={{ padding: 20, minHeight: "100vh", background: "#111", color: "#fff" }}>
+      {step === "landing" && (
+        <>
+          <h1 style={{ marginBottom: 8 }}>Welcome to PhotoBooth</h1>
+          <p style={{ marginBottom: 16 }}>Quick demo — tap proceed to set options and start capturing.</p>
+
+          {/* Demo banner image (uses local uploaded screenshot path) */}
+          <div style={{ maxWidth: 900, marginBottom: 18 }}>
+            <img
+              src={"/mnt/data/Screenshot 2025-11-22 at 3.38.56 PM.png"}
+              alt="banner"
+              style={{ width: "100%", borderRadius: 10, boxShadow: "0 6px 20px rgba(0,0,0,0.6)" }}
+            />
+          </div>
+
+          <div style={{ display: "flex", gap: 10 }}>
+            <button
+              onClick={() => setStep("options")}
+              style={{
+                padding: "10px 14px",
+                fontSize: 16,
+                borderRadius: 8,
+                background: "#0b84ff",
+                color: "#fff",
+                border: "none",
+                cursor: "pointer"
+              }}
+            >
+              Proceed
+            </button>
+          </div>
+        </>
+      )}
+
+      {step === "options" && (
+        <>
+          <h2 style={{ marginTop: 0 }}>Options</h2>
+          <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 12 }}>
+            <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <span>Photos:</span>
+              <select value={numPhotos} onChange={(e) => setNumPhotos(Number(e.target.value))}>
+                <option value={1}>1</option>
+                <option value={2}>2</option>
+                <option value={3}>3</option>
+                <option value={4}>4</option>
+              </select>
+            </label>
+
+            <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <span>Timer:</span>
+              <select value={timerSeconds} onChange={(e) => setTimerSeconds(Number(e.target.value))}>
+                <option value={0}>0s</option>
+                <option value={2}>2s</option>
+                <option value={3}>3s</option>
+                <option value={5}>5s</option>
+              </select>
+            </label>
+          </div>
+
+          <div style={{ display: "flex", gap: 8 }}>
+            <button
+              onClick={() => setStep("landing")}
+              style={{
+                padding: "8px 12px",
+                borderRadius: 8,
+                background: "#444",
+                color: "#fff",
+                border: "1px solid rgba(255,255,255,0.06)",
+                cursor: "pointer"
+              }}
+            >
+              Back
+            </button>
+
+            <button
+              onClick={() => setStep("capture")}
+              style={{
+                padding: "10px 14px",
+                fontSize: 16,
+                borderRadius: 8,
+                background: "#0b84ff",
+                color: "#fff",
+                border: "none",
+                cursor: "pointer"
+              }}
+            >
+              Start Capture
+            </button>
+          </div>
+        </>
+      )}
+
+      {step === "capture" && (
+        <>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+            <h2 style={{ margin: 0 }}>Capture</h2>
+            <div>
+              <button
+                onClick={() => setStep("options")}
+                style={{
+                  padding: "6px 10px",
+                  borderRadius: 8,
+                  background: "#222",
+                  color: "#fff",
+                  border: "1px solid rgba(255,255,255,0.06)",
+                  cursor: "pointer"
+                }}
+              >
+                Back to options
+              </button>
+            </div>
+          </div>
+
+          {/* Render CaptureFlow with selected options */}
+          <CaptureFlow numPhotos={numPhotos} />
+        </>
+      )}
+    </div>
+  );
+}

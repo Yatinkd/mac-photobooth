@@ -1,0 +1,94 @@
+import React, { useEffect, useState } from "react";
+import QRCode from "qrcode";
+
+export default function Payment({ nav }) {
+  const [qr, setQr] = useState(null);
+  const [timer, setTimer] = useState(20);
+
+  const UPI_LINK =
+    "upi://pay?pa=yourvpa@bank&pn=PhotoBooth&am=20&cu=INR&tn=PhotoBooth";
+
+  // Generate QR + Start countdown
+  useEffect(() => {
+    QRCode.toDataURL(UPI_LINK).then((url) => setQr(url));
+
+    setTimer(20);
+    const id = setInterval(() => {
+      setTimer((t) => {
+        if (t <= 1) {
+          clearInterval(id);
+          nav.go("countdown");
+          return 0;
+        }
+        return t - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(id);
+  }, []);
+
+  return (
+    <div style={{ width: "100%", maxWidth: 650, padding: "30px 20px" }}>
+      <h2 style={{ fontSize: 32, marginBottom: 20 }}>Payment</h2>
+
+      <p style={{ opacity: 0.7 }}>
+        Scan the QR code below to pay and continue
+      </p>
+
+      <div style={{ display: "flex", gap: 20, marginTop: 20 }}>
+        <div
+          style={{
+            width: 230,
+            height: 230,
+            background: "#fff",
+            padding: 10,
+            borderRadius: 12,
+          }}
+        >
+          {qr ? (
+            <img src={qr} alt="qr" style={{ width: "100%" }} />
+          ) : (
+            "Generating..."
+          )}
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "column" }}>
+          <div
+            style={{
+              fontSize: 54,
+              fontWeight: 800,
+              marginBottom: 10,
+            }}
+          >
+            {timer}s
+          </div>
+
+          <button
+            onClick={() => nav.go("countdown")}
+            style={{
+              padding: "12px 16px",
+              borderRadius: 10,
+              background: "linear-gradient(90deg,#7c3aed,#06b6d4)",
+              border: "none",
+              color: "#001219",
+              fontWeight: 700,
+              marginBottom: 10,
+            }}
+          >
+            I Paid — Continue →
+          </button>
+
+          <button
+            style={{
+              padding: "10px 14px",
+              borderRadius: 10,
+            }}
+            onClick={() => nav.go("options")}
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

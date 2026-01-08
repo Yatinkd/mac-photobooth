@@ -1,0 +1,125 @@
+import React, { useState } from "react";
+
+export default function Preview({
+  nav,
+  collage,
+  setCollage,
+  photos,
+  setPhotos,
+}) {
+  const [brightness, setBrightness] = useState(1);
+  const [rotation, setRotation] = useState(0);
+
+  if (!collage) {
+    return (
+      <div style={{ padding: 20 }}>
+        <h3>No collage to preview</h3>
+        <button onClick={() => nav.go("options")}>Go Back</button>
+      </div>
+    );
+  }
+
+  // Apply brightness + rotation
+  const previewStyle = {
+    filter: `brightness(${brightness})`,
+    transform: `rotate(${rotation}deg)`,
+    transition: "0.2s ease",
+    maxWidth: "100%",
+    borderRadius: 10,
+  };
+
+  function applyEdits() {
+    const img = new Image();
+    img.src = collage;
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = img.width;
+      c.height = img.height;
+      const ctx = c.getContext("2d");
+
+      ctx.filter = `brightness(${brightness})`;
+      ctx.save();
+      ctx.translate(c.width / 2, c.height / 2);
+      ctx.rotate((rotation * Math.PI) / 180);
+      ctx.drawImage(img, -img.width / 2, -img.height / 2);
+      ctx.restore();
+
+      const updated = c.toDataURL("image/png");
+      setCollage(updated);
+      alert("Applied!");
+    };
+  }
+
+  return (
+    <div style={{ width: "100%", maxWidth: 900, padding: 20 }}>
+      <h2>Edit & Preview</h2>
+
+      <div
+        style={{
+          marginTop: 12,
+          background: "rgba(255,255,255,0.03)",
+          padding: 20,
+          borderRadius: 12,
+          textAlign: "center",
+        }}
+      >
+        <img src={collage} style={previewStyle} alt="preview" />
+      </div>
+
+      {/* Controls */}
+      <div style={{ marginTop: 20 }}>
+        <h4>Brightness</h4>
+        <input
+          type="range"
+          min="0.5"
+          max="1.5"
+          step="0.01"
+          value={brightness}
+          onChange={(e) => setBrightness(Number(e.target.value))}
+          style={{ width: "100%" }}
+        />
+
+        <h4 style={{ marginTop: 20 }}>Rotate</h4>
+        <input
+          type="range"
+          min="-180"
+          max="180"
+          step="1"
+          value={rotation}
+          onChange={(e) => setRotation(Number(e.target.value))}
+          style={{ width: "100%" }}
+        />
+      </div>
+
+      {/* Buttons */}
+      <div style={{ marginTop: 20, display: "flex", gap: 10 }}>
+        <button onClick={applyEdits} style={{ padding: "10px 14px" }}>
+          Apply Edits
+        </button>
+
+        <button
+          onClick={() => {
+            setPhotos([]);
+            nav.go("capture");
+          }}
+          style={{ padding: "10px 14px" }}
+        >
+          Retake Full Set
+        </button>
+
+        <button
+          style={{
+            padding: "10px 14px",
+            background: "linear-gradient(90deg,#7c3aed,#06b6d4)",
+            border: "none",
+            color: "#001219",
+            fontWeight: 700,
+          }}
+          onClick={() => nav.go("export")}
+        >
+          Next → Export
+        </button>
+      </div>
+    </div>
+  );
+}

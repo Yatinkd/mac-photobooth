@@ -1,0 +1,257 @@
+import React, { useEffect, useRef, useState } from "react";
+
+/**
+ * ExportPage - robust variant.
+ * - Shows detailed error messages in the UI
+ * - Falls back to base collage if template composition fails
+ * - Uses TEMPLATE_URL from uploaded file
+ */
+const TEMPLATE_URL = "/mnt/data/Screenshot 2025-11-22 at 3.58.20 PM.png";
+
+export default function ExportPage({ photos = [], collage = null, layout = "3-strip", colorMode = "color", onDone = () => {} }) {
+  const [readyUrl, setReadyUrl] = useState(collage || null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function build() {
+      setError(null);
+      setBusy(true);
+
+      try {
+        let baseDataUrl = collage;
+        if (!baseDataUrl) {
+          if (!photos || photos.length === 0) {
+            setReadyUrl(null);
+            setBusy(false);
+            return;
+          }
+          baseDataUrl = await buildCollageFromPhotos(photos, layout, colorMode);
+        }
+
+        // try applying template; if it fails, fall back to baseDataUrl and surface the error
+        if (baseDataUrl && TEMPLATE_URL) {
+          try {
+            const composed = await applyTemplateOnDataUrl(baseDataUrl, TEMPLATE_URL, 0.9);
+            if (!cancelled) setReadyUrl(composed);
+          } catch (e) {
+            console.error("Template composition failed — falling back to base collage:", e);
+            if (!cancelled) {
+              setError("Template overlay failed — exported base collage instead. Error: " + (e && e.message ? e.message : String(e)));
+              setReadyUrl(baseDataUrl);
+            }
+          }
+        } else {
+          if (!cancelled) setReadyUrl(baseDataUrl);
+        }
+      } catch (e) {
+        console.error("ExportPage build failed:", e);
+        if (!cancelled) {
+          setError("Failed to build export. See console for details: " + (e && e.message ? e.message : String(e)));
+          setReadyUrl(null);
+        }
+      } finally {
+        if (!cancelled) setBusy(false);
+      }
+    }
+
+    build();
+    return () => { cancelled = true; };
+  }, [photos, collage, layout, colorMode]);
+
+  function loadImage(src) {
+    return new Promise((res, rej) => {
+      const img = new Image();
+      // local files served by dev server don't require crossOrigin, but leaving it avoids CORS for hosted assets
+      try { img.crossOrigin = "anonymous"; } catch (_) {}
+      img.onload = () => res(img);
+      img.onerror = (err) => rej(new Error("Failed to load image: " + src + " (" + String(err) + ")"));
+      img.src = src;
+    });
+  }
+
+  async function buildCollageFromPhotos(frames, layoutMode, colorMode) {
+    const imgs = [];
+    for (const src of frames) {
+      try {
+        imgs.push(await loadImage(src));
+      } catch (e) {
+        console.warn("image load failed, skipping:", src, e);
+      }
+    }
+    if (!imgs.length) throw new Error("No valid images to compose.");
+
+    const baseW = imgs[0].naturalWidth || imgs[0].width || 800;
+    const baseH = imgs[0].naturalHeight || imgs[0].height || Math.floor(baseW * 0.75);
+
+    let canvasW = baseW;
+    let canvasH = baseH;
+    let slots = [];
+
+    if (layoutMode === "single") {
+      canvasW = baseW; canvasH = baseH;
+      slots = [{ x: 0, y: 0, w: canvasW, h: canvasH, imgIndex: 0 }];
+    } else if (layoutMode === "2x2" || layoutMode === "grid2x2") {
+      const cols = 2, rows = 2;
+      canvasW = baseW * cols; canvasH = baseH * rows;
+      let idx = 0;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          slots.push({ x: c * baseW, y: r * baseH, w: baseW, h: baseH, imgIndex: idx });
+          idx++;
+        }
+      }
+    } else {
+      const count = Math.max(1, imgs.length);
+      canvasW = baseW;
+      canvasH = baseH * count;
+      let y = 0;
+      for (let i = 0; i < count; i++) {
+        slots.push({ x: 0, y, w: baseW, h: baseH, imgIndex: i });
+        y += baseH;
+      }
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = canvasW;
+    canvas.height = canvasH;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvasW, canvasH);
+
+    for (const s of slots) {
+      const img = imgs[Math.min(s.imgIndex, imgs.length - 1)];
+      if (!img) continue;
+      const scale = Math.max(s.w / img.width, s.h / img.height);
+      const drawW = img.width * scale;
+      const drawH = img.height * scale;
+      const dx = s.x + (s.w - drawW) / 2;
+      const dy = s.y + (s.h - drawH) / 2;
+      ctx.filter = colorMode === "bw" ? "grayscale(100%)" : "none";
+      ctx.drawImage(img, 0, 0, img.width, img.height, dx, dy, drawW, drawH);
+      ctx.filter = "none";
+    }
+
+    // optional small watermark using TEMPLATE_URL
+    try {
+      const wm = await loadImage(TEMPLATE_URL);
+      const scale = Math.min(0.18, (canvasW / wm.width) * 0.18);
+      const iw = Math.max(60, wm.width * scale);
+      const ih = Math.max(60, wm.height * scale);
+      const padding = 14;
+      ctx.globalAlpha = 0.9;
+      ctx.drawImage(wm, canvasW - iw - padding, canvasH - ih - padding, iw, ih);
+      ctx.globalAlpha = 1;
+    } catch (e) {
+      // ignore watermark errors
+      console.warn("watermark draw failed (non-fatal)", e);
+    }
+
+    return canvas.toDataURL("image/png");
+  }
+
+  async function applyTemplateOnDataUrl(baseDataUrl, templateUrl, opacity = 0.9) {
+    const baseImg = await loadImage(baseDataUrl);
+    const tplImg = await loadImage(templateUrl);
+
+    // If either failed to load, throw with helpful message
+    if (!baseImg) throw new Error("Base collage image failed to load.");
+    if (!tplImg) throw new Error("Template image failed to load.");
+
+    const canvas = document.createElement("canvas");
+    canvas.width = baseImg.width;
+    canvas.height = baseImg.height;
+    const ctx = canvas.getContext("2d");
+
+    ctx.drawImage(baseImg, 0, 0, canvas.width, canvas.height);
+
+    const scale = Math.max(canvas.width / tplImg.width, canvas.height / tplImg.height);
+    const drawW = tplImg.width * scale;
+    const drawH = tplImg.height * scale;
+    const dx = (canvas.width - drawW) / 2;
+    const dy = (canvas.height - drawH) / 2;
+
+    ctx.globalAlpha = opacity;
+    ctx.drawImage(tplImg, 0, 0, tplImg.width, tplImg.height, dx, dy, drawW, drawH);
+    ctx.globalAlpha = 1;
+
+    return canvas.toDataURL("image/png");
+  }
+
+  function download() {
+    if (!readyUrl) return alert("No image available");
+    const a = document.createElement("a");
+    a.href = readyUrl;
+    a.download = "photobooth_export.png";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  function printImage() {
+    if (!readyUrl) return alert("No image available");
+    const w = window.open("", "_blank");
+    w.document.write(\`<html><head><title>Print</title></head><body style="margin:0;"><img src="\${readyUrl}" style="max-width:100%;"/></body></html>\`);
+    w.document.close();
+    const check = setInterval(() => {
+      try {
+        const img = w.document.querySelector("img");
+        if (img && img.complete) {
+          clearInterval(check);
+          w.focus();
+          w.print();
+        }
+      } catch (e) {
+        clearInterval(check);
+      }
+    }, 200);
+  }
+
+  async function shareImage() {
+    if (!readyUrl) return alert("No image available");
+    if (!navigator.share) return alert("Native share not supported.");
+    try {
+      const r = await fetch(readyUrl);
+      const blob = await r.blob();
+      const file = new File([blob], "photobooth_export.png", { type: blob.type });
+      await navigator.share({ files: [file], title: "Photobooth export" });
+    } catch (e) {
+      console.error("Share failed", e);
+      alert("Share failed — see console.");
+    }
+  }
+
+  return (
+    <div style={{ width: "100%", maxWidth: 900, padding: 20 }}>
+      <h2>Export / Print</h2>
+
+      {error && (
+        <div style={{ color: "salmon", marginBottom: 12 }}>
+          <strong>Error:</strong> {error}
+          <div style={{ marginTop: 6, fontSize: 13, color: "rgba(255,255,255,0.7)" }}>
+            Open DevTools console for full details.
+          </div>
+        </div>
+      )}
+
+      {busy && <div style={{ marginBottom: 12 }}>Building final image…</div>}
+
+      <div style={{ marginTop: 12, background: "rgba(255,255,255,0.03)", padding: 18, borderRadius: 10 }}>
+        {readyUrl ? (
+          <img src={readyUrl} alt="final" style={{ width: "100%", borderRadius: 8 }} />
+        ) : (
+          <div style={{ opacity: 0.6 }}>No collage available yet. Go back to Capture or Preview.</div>
+        )}
+      </div>
+
+      <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
+        <button onClick={onDone} style={{ padding: "10px 12px" }}>Done</button>
+        <button onClick={download} disabled={!readyUrl} style={{ padding: "10px 12px" }}>Download</button>
+        <button onClick={printImage} disabled={!readyUrl} style={{ padding: "10px 12px" }}>Print</button>
+        <button onClick={shareImage} disabled={!readyUrl} style={{ padding: "10px 12px" }}>Share</button>
+      </div>
+    </div>
+  );
+}
